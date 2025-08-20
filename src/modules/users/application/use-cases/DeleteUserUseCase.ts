@@ -1,0 +1,20 @@
+import { DeleteUser } from "../commands/DeleteUser";
+import type { UserRepository } from "../../domain/repositories/UserRepository";
+
+export class DeleteUserUseCase {
+  constructor(private repo: UserRepository) {}
+  
+  async execute(ctx: { orgId: string }, userId: string): Promise<void> {
+    const deleteCommand = new DeleteUser(this.repo);
+    await deleteCommand.exec(ctx, userId);
+    
+    // TODO: Future orchestration will include:
+    // - Business rules: Check if user can be deleted (has active projects, etc.)
+    // - Soft delete: Mark as deleted instead of hard delete
+    // - Data cleanup: await this.cleanupService.removeUserData(userId)
+    // - Domain events: await this.eventBus.publish(new UserDeletedEvent(userId))
+    // - Audit logging: await this.auditService.log('USER_DELETED', { userId, deletedBy: ctx.userId })
+    // - Team notifications: await this.notificationService.notifyTeamMemberLeft(userId)
+    // - License management: await this.licenseService.releaseLicense(userId)
+  }
+}
