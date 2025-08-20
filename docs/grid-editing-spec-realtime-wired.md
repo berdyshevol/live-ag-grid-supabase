@@ -420,7 +420,7 @@ export async function getAuthContext(): Promise<AuthContext> {
 }
 ```
 
-### 4.3 Client-Side Supabase Setup — /mothership/src/shared/database/supabase-client.ts
+### 4.3 Client-Side Supabase Setup — /mothership/src/shared/database/supabase.ts
 ```ts
 "use client";
 import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
@@ -465,7 +465,7 @@ export async function getCurrentUserContext() {
 "use client";
 import { createContext, useContext, useEffect, useState } from 'react';
 import { User, Session } from '@supabase/supabase-js';
-import { supabase } from '@/shared/database/supabase-client';
+import { supabase } from '@/shared/database/supabase';
 
 interface AuthContextType {
   user: User | null;
@@ -530,7 +530,7 @@ export const useAuth = () => useContext(AuthContext);
 ```ts
 "use client";
 import { useState } from 'react';
-import { supabase } from '@/shared/database/supabase-client';
+import { supabase } from '@/shared/database/supabase';
 
 export function LoginForm() {
   const [email, setEmail] = useState('');
@@ -587,7 +587,7 @@ export function LoginForm() {
 ```ts
 "use client";
 import { useState } from 'react';
-import { supabase } from '@/shared/database/supabase-client';
+import { supabase } from '@/shared/database/supabase';
 
 export function SignupForm() {
   const [email, setEmail] = useState('');
@@ -662,6 +662,8 @@ export function SignupForm() {
 
 ## 5) Infrastructure Layer
 
+> **Note**: This section consolidates Supabase client setup into a single file `/shared/database/supabase.ts` using `createClientComponentClient` for better Next.js integration with automatic cookie handling.
+
 ### 5.1 Prisma Client — `/mothership/src/shared/database/prisma.ts`
 ```ts
 import { PrismaClient } from "@prisma/client";
@@ -677,18 +679,7 @@ if (process.env.NODE_ENV !== "production") {
 }
 ```
 
-### 5.2 Supabase Client (browser) — `/mothership/src/shared/database/supabase.ts`
-```ts
-"use client";
-import { createClient } from "@supabase/supabase-js";
-
-export const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
-```
-
-### 5.3 Shared API Utils — `/mothership/src/shared/utils/api.ts`
+### 5.2 Shared API Utils — `/mothership/src/shared/utils/api.ts`
 ```ts
 export function handleApiError(error: unknown) {
   console.error("API Error:", error);
@@ -707,7 +698,7 @@ export function handleApiError(error: unknown) {
 }
 ```
 
-### 5.5 Repository Implementation — `/mothership/src/modules/users/infrastructure/repositories/PrismaUserRepository.ts`
+### 5.3 Repository Implementation — `/mothership/src/modules/users/infrastructure/repositories/PrismaUserRepository.ts`
 ```ts
 import { prisma } from "@/shared/database/prisma";
 import type { UserRepository } from "../../domain/repositories/UserRepository";
@@ -961,6 +952,7 @@ export default function QueryProvider({ children }: { children: React.ReactNode 
 ### 8.2 User Hooks - `/mothership/src/modules/users/ui/hooks/useUsers.ts`
 ```ts
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/shared/database/supabase";
 
 async function apiCall(endpoint: string, options: RequestInit = {}) {
   // ✅ FIXED: Get Supabase session token
