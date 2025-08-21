@@ -953,8 +953,9 @@ export default function QueryProvider({ children }: { children: React.ReactNode 
 ```ts
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/shared/database/supabase";
+import type { User } from "../../domain/entities/User";
 
-async function apiCall(endpoint: string, options: RequestInit = {}) {
+async function apiCall<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
   // ✅ FIXED: Get Supabase session token
   const { data: { session } } = await supabase.auth.getSession();
   
@@ -986,7 +987,7 @@ export function useUsers(params: { q?: string; refetchIntervalMs?: number } = {}
     queryFn: async () => {
       const searchParams = new URLSearchParams({ ...(q ? { q } : {}) });
       if (q) searchParams.set("q", q);
-      return apiCall(`/api/users?${searchParams.toString()}`);
+      return apiCall<User[]>(`/api/users?${searchParams.toString()}`);
     },
     staleTime: 30_000,
     refetchInterval: refetchIntervalMs ?? false,
@@ -997,7 +998,7 @@ export function useUsers(params: { q?: string; refetchIntervalMs?: number } = {}
 export function useCreateUser(params: { q?: string }) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: any) => apiCall("/api/users", {
+    mutationFn: (input: any) => apiCall<User>("/api/users", {
       method: "POST",
       body: JSON.stringify(input),
     }),
@@ -1011,16 +1012,16 @@ export function useCreateUser(params: { q?: string }) {
 export function useUpdateUser(params: { q?: string }) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (patch: any) => apiCall(`/api/users/${patch.id}`, {
+    mutationFn: (patch: any) => apiCall<User>(`/api/users/${patch.id}`, {
       method: "PUT",
       body: JSON.stringify(patch),
     }),
     onMutate: async (patch) => {
       await qc.cancelQueries({ queryKey: ["users", { q: params.q }] });
-      const prev = qc.getQueryData<any[]>(["users", { q: params.q }]);
+      const prev = qc.getQueryData<User[]>(["users", { q: params.q }]);
       
       // Optimistic update
-      qc.setQueryData<any[]>(["users", { q: params.q }],
+      qc.setQueryData<User[]>(["users", { q: params.q }],
         (old) => old?.map((u) => 
           u.id === patch.id ? { ...u, ...patch, _optimistic: true } : u
         ) ?? []
@@ -1046,7 +1047,7 @@ export function useUpdateUser(params: { q?: string }) {
 export function useDeleteUser(params: { q?: string }) {
   const qc = useQueryClient();
   return useMutation({
-   mutationFn: (id: string) => apiCall(`/api/users/${id}`, {
+   mutationFn: (id: string) => apiCall<{ ok: boolean }>(`/api/users/${id}`, {
      method: "DELETE",
    }),
    onMutate: async (id) => {
@@ -1054,10 +1055,10 @@ export function useDeleteUser(params: { q?: string }) {
      await qc.cancelQueries({ queryKey: ["users", { q: params.q }] });
      
      // Snapshot the previous value
-     const prev = qc.getQueryData<any[]>(["users", { q: params.q }]);
+     const prev = qc.getQueryData<User[]>(["users", { q: params.q }]);
      
      // Optimistically remove the user from the cache
-     qc.setQueryData<any[]>(["users", { q: params.q }],
+     qc.setQueryData<User[]>(["users", { q: params.q }],
        (old) => old?.filter((u) => u.id !== id) ?? []
      );
      
@@ -1090,10 +1091,12 @@ export function useDeleteUser(params: { q?: string }) {
 
 import dynamic from "next/dynamic";
 import { useMemo } from "react";
+import type { ColDef, GetRowIdParams } from "ag-grid-community";
+import type { User } from "../../domain/entities/User";
 import { useUsers, useUpdateUser, useDeleteUser, useCreateUser } from "../hooks/useUsers";
 import { useUsersRealtime } from "../hooks/useUsersRealtime";
 
-const AgGrid = dynamic(() => import("ag-grid-react").then(m => m.AgGridReact), { ssr: false });
+const AgGrid = dynamic(() => import("ag-grid-react").then(m => m.AgGridReact<User>), { ssr: false });
 
 export default function UsersGrid({ orgId }: { orgId: string }) {
   const params = { q: "" };
@@ -1108,7 +1111,7 @@ export default function UsersGrid({ orgId }: { orgId: string }) {
   const del = useDeleteUser(params);
   const crt = useCreateUser(params);
 
-  const columnDefs = useMemo(() => ([
+  const columnDefs = useMemo<ColDef<User>[]>(() => ([
     { field: "id", editable: false, minWidth: 240 },
     { field: "fullName", headerName: "Name", editable: true },
     { field: "email", editable: true },
@@ -1134,8 +1137,7 @@ export default function UsersGrid({ orgId }: { orgId: string }) {
           columnDefs={columnDefs}
           defaultColDef={{ editable: true, sortable: true, filter: true }}
           animateRows
-          getRowId={(p:any) => p.data.id}
-          deltaRowDataMode
+          getRowId={(params: GetRowIdParams<User>) => params.data.id}
           onCellValueChanged={(e:any) => {
             const field = e.colDef.field!;
             const patch = { id: e.data.id, [field]: e.newValue };
@@ -1154,10 +1156,11 @@ export default function UsersGrid({ orgId }: { orgId: string }) {
 
 import dynamic from "next/dynamic";
 import { useMemo } from "react";
+import type { ColDef, GetRowIdParams } from "ag-grid-community";
+import type { User } from "../../domain/entities/User";
 import { useUsers, useUpdateUser, useDeleteUser, useCreateUser } from "../hooks/useUsers";
-import { useUsersRealtime } from "../hooks/useUsersRealtime";
 
-const AgGrid = dynamic(() => import("ag-grid-react").then(m => m.AgGridReact), { ssr: false });
+const AgGrid = dynamic(() => import("ag-grid-react").then(m => m.AgGridReact<User>), { ssr: false });
 
 export default function UsersGrid({ orgId }: { orgId: string }) {
   const params = { q: "" };
@@ -1169,7 +1172,7 @@ export default function UsersGrid({ orgId }: { orgId: string }) {
   const del = useDeleteUser(params);
   const crt = useCreateUser(params);
 
-  const columnDefs = useMemo(() => ([
+  const columnDefs = useMemo<ColDef<User>[]>(() => ([
     { field: "id", editable: false, minWidth: 240 },
     { field: "fullName", headerName: "Name", editable: true },
     { field: "email", editable: true },
@@ -1195,8 +1198,7 @@ export default function UsersGrid({ orgId }: { orgId: string }) {
           columnDefs={columnDefs}
           defaultColDef={{ editable: true, sortable: true, filter: true }}
           animateRows
-          getRowId={(p:any) => p.data.id}
-          deltaRowDataMode
+          getRowId={(params: GetRowIdParams<User>) => params.data.id}
           onCellValueChanged={(e:any) => {
             const field = e.colDef.field!;
             const patch = { id: e.data.id, [field]: e.newValue };
