@@ -16,7 +16,7 @@ function mapPrismaToUser(prismaUser: any): User {
 }
 
 export class PrismaUserRepository implements UserRepository {
-  async list({ orgId, q, limit = 50, offset = 0 }): Promise<User[]> {
+  async list({ orgId, q, limit = 50, offset = 0 }: { orgId: string; q?: string; limit?: number; offset?: number }): Promise<User[]> {
     const where: any = { 
       orgId,  // 🔒 SECURITY: Always filter by orgId
       ...(q ? { 

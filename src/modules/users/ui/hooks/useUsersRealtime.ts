@@ -15,6 +15,8 @@ export function useUsersRealtime(orgId: string, params: { q?: string } = {}) {
     if (!orgId) return;
     
     const detach = attachUsersRealtime(qc, orgId, params);
-    return () => detach();
+    return () => {
+      detach();
+    };
   }, [qc, orgId, params.q]);
 }

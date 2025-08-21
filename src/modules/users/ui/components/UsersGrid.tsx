@@ -2,10 +2,12 @@
 
 import dynamic from "next/dynamic";
 import { useMemo } from "react";
+import type { ColDef, GetRowIdParams } from "ag-grid-community";
+import type { User } from "../../domain/entities/User";
 import { useUsers, useUpdateUser, useDeleteUser, useCreateUser } from "../hooks/useUsers";
 import { useUsersRealtime } from "../hooks/useUsersRealtime";
 
-const AgGrid = dynamic(() => import("ag-grid-react").then(m => m.AgGridReact), { ssr: false });
+const AgGrid = dynamic(() => import("ag-grid-react").then(m => m.AgGridReact<User>), { ssr: false });
 
 export default function UsersGrid({ orgId }: { orgId: string }) {
   const params = { q: "" };
@@ -20,7 +22,7 @@ export default function UsersGrid({ orgId }: { orgId: string }) {
   const del = useDeleteUser(params);
   const crt = useCreateUser(params);
 
-  const columnDefs = useMemo(() => ([
+  const columnDefs = useMemo<ColDef<User>[]>(() => ([
     { field: "id", editable: false, minWidth: 240 },
     { field: "fullName", headerName: "Name", editable: true },
     { field: "email", editable: true },
@@ -33,7 +35,7 @@ export default function UsersGrid({ orgId }: { orgId: string }) {
   return (
     <div className="space-y-2">
       <div className="flex gap-2">
-        <button onClick={() => crt.mutate({ fullName: "New User", email: "new@ex.com", role: "member", isActive: true })}>
+        <button onClick={() => crt.mutate({ fullName: "New User", email: "new@ex.com", role: "member", isActive: true, orgId })}>
           Add
         </button>
         <button onClick={() => refetch()}>Refresh</button>
@@ -46,8 +48,7 @@ export default function UsersGrid({ orgId }: { orgId: string }) {
           columnDefs={columnDefs}
           defaultColDef={{ editable: true, sortable: true, filter: true }}
           animateRows
-          getRowId={(p:any) => p.data.id}
-          deltaRowDataMode
+          getRowId={(params: GetRowIdParams<User>) => params.data.id}
           onCellValueChanged={(e:any) => {
             const field = e.colDef.field!;
             const patch = { id: e.data.id, [field]: e.newValue };
