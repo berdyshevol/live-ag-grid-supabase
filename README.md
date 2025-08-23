@@ -26,8 +26,8 @@ A simplified SaaS platform for real estate/property management companies built w
 ### Prerequisites
 
 - Node.js 18+ 
-- PostgreSQL database (or Supabase account)
-- Supabase project setup
+- Docker (for local Supabase)
+- Supabase CLI
 
 ### Installation
 
@@ -42,39 +42,87 @@ cd mothership
 npm install
 ```
 
-3. Set up environment variables:
+3. Install Supabase CLI (if not already installed):
+```bash
+# macOS
+brew install supabase/tap/supabase
+
+# Windows/Linux - see https://supabase.com/docs/guides/cli
+```
+
+4. Start local Supabase services:
+```bash
+supabase start
+```
+
+This will start all Supabase services locally in Docker containers:
+- PostgreSQL database
+- Supabase Studio (database admin UI)
+- Auth service
+- Realtime service
+- Storage service
+
+5. Set up environment variables:
 ```bash
 cp .env.example .env.local
 ```
 
-Fill in your database and Supabase credentials:
-```
-DATABASE_URL="postgresql://user:password@localhost:5432/mothership"
-NEXT_PUBLIC_SUPABASE_URL=your-supabase-url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+The `.env.local` file will be automatically populated with the correct local Supabase credentials. You can get these values by running:
+```bash
+supabase status
 ```
 
-4. Set up the database:
+This will display your local Supabase configuration including:
+- Database URL
+- API URL  
+- Anon key
+- Service role key
+
+6. Generate Prisma client and push schema:
 ```bash
 # Generate Prisma client
 npm run db:generate
 
-# Push schema to database  
+# Push schema to local database
+export DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
 npm run db:push
 ```
 
-5. Run Supabase initialization scripts:
-- Execute `supabase/init/01_schema.sql` in your Supabase SQL editor
-- Execute `supabase/init/02_rls_policies.sql` in your Supabase SQL editor
-- Enable Realtime for the `User` table in Supabase dashboard
-
-6. Start the development server:
+7. Start the development server:
 ```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) to view the application.
+### Access Points
+
+Once everything is running, you can access:
+
+- **Application**: http://localhost:3000
+- **Supabase Studio**: http://localhost:54323 (local database admin)
+- **Supabase API**: http://localhost:54321
+
+### Stopping Services
+
+To stop all local Supabase services:
+```bash
+supabase stop
+```
+
+## Alternative Setup (Cloud Supabase)
+
+If you prefer to use cloud Supabase instead of local:
+
+1. Create a Supabase project at https://supabase.com
+2. Get your project URL and anon key from Settings → API
+3. Update `.env.local` with your cloud credentials:
+```bash
+DATABASE_URL="your-supabase-connection-string"
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+```
+4. Execute SQL files in `supabase/init/` via Supabase Studio
+5. Enable Realtime for tables in Supabase Dashboard
 
 ## Project Structure
 
