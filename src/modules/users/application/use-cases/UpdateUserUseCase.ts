@@ -1,12 +1,11 @@
 import { UpdateUser } from "../commands/UpdateUser";
-import type { UserRepository } from "../../domain/repositories/UserRepository";
+import { PrismaUserRepository } from "../../infrastructure/repositories/PrismaUserRepository";
 import type { UpdateUserInput } from "../../domain/entities/User";
 
 export class UpdateUserUseCase {
-  constructor(private repo: UserRepository) {}
-  
-  async execute(ctx: { orgId: string }, input: UpdateUserInput) {
-    const updateCommand = new UpdateUser(this.repo);
+  static async execute(ctx: { orgId: string }, input: UpdateUserInput) {
+    const repo = new PrismaUserRepository();
+    const updateCommand = new UpdateUser(repo);
     const user = await updateCommand.exec(ctx, input);
     
     // TODO: Future orchestration will include:

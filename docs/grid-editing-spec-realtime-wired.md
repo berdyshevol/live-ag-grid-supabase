@@ -244,15 +244,15 @@ export class DeleteUser {
 ### 3.5 Use Cases — `/mothership/src/modules/users/application/use-cases/CreateUserUseCase.ts`
 ```ts
 import { CreateUser } from "../commands/CreateUser";
-import type { UserRepository } from "../../domain/repositories/UserRepository";
+import { PrismaUserRepository } from "../../infrastructure/repositories/PrismaUserRepository";
 import type { CreateUserInput } from "../../domain/entities/User";
 
 export class CreateUserUseCase {
-  constructor(private repo: UserRepository) {}
-  
-  async execute(ctx: { orgId: string }, input: CreateUserInput) {
+  static async execute(ctx: { orgId: string }, input: CreateUserInput) {
+    const repo = new PrismaUserRepository();
+    
     // Execute the core domain operation
-    const createCommand = new CreateUser(this.repo);
+    const createCommand = new CreateUser(repo);
     const user = await createCommand.exec(ctx, input);
     
     // TODO: Future orchestration will include:
@@ -271,15 +271,15 @@ export class CreateUserUseCase {
 ### 3.6 Use Cases — `/mothership/src/modules/users/application/use-cases/UpdateUserUseCase.ts`
 ```ts
 import { UpdateUser } from "../commands/UpdateUser";
-import type { UserRepository } from "../../domain/repositories/UserRepository";
+import { PrismaUserRepository } from "../../infrastructure/repositories/PrismaUserRepository";
 import type { UpdateUserInput } from "../../domain/entities/User";
 
 export class UpdateUserUseCase {
-  constructor(private repo: UserRepository) {}
-  
-  async execute(ctx: { orgId: string }, input: UpdateUserInput) {
+  static async execute(ctx: { orgId: string }, input: UpdateUserInput) {
+    const repo = new PrismaUserRepository();
+    
     // Execute the core domain operation
-    const updateCommand = new UpdateUser(this.repo);
+    const updateCommand = new UpdateUser(repo);
     const user = await updateCommand.exec(ctx, input);
     
     // TODO: Future orchestration will include:
@@ -297,14 +297,14 @@ export class UpdateUserUseCase {
 ### 3.7 Use Cases — `/mothership/src/modules/users/application/use-cases/DeleteUserUseCase.ts`
 ```ts
 import { DeleteUser } from "../commands/DeleteUser";
-import type { UserRepository } from "../../domain/repositories/UserRepository";
+import { PrismaUserRepository } from "../../infrastructure/repositories/PrismaUserRepository";
 
 export class DeleteUserUseCase {
-  constructor(private repo: UserRepository) {}
-  
-  async execute(ctx: { orgId: string }, userId: string): Promise<void> {
+  static async execute(ctx: { orgId: string }, userId: string): Promise<void> {
+    const repo = new PrismaUserRepository();
+    
     // Execute the core domain operation
-    const deleteCommand = new DeleteUser(this.repo);
+    const deleteCommand = new DeleteUser(repo);
     await deleteCommand.exec(ctx, userId);
     
     // TODO: Future orchestration will include:
@@ -315,7 +315,6 @@ export class DeleteUserUseCase {
     // - Audit logging: await this.auditService.log('USER_DELETED', { userId, deletedBy: ctx.userId })
     // - Team notifications: await this.notificationService.notifyTeamMemberLeft(userId)
     // - License management: await this.licenseService.releaseLicense(userId)
-    
   }
 }
 ```
@@ -780,22 +779,20 @@ export class PrismaUserRepository implements UserRepository {
 ### 6.1 List/Create — `/mothership/src/app/api/users/route.ts` (GET, POST)
 ```ts
 import { NextResponse } from "next/server";
-import { PrismaUserRepository } from "@/modules/users/infrastructure/repositories/PrismaUserRepository";
-import { ListUsers } from "@/modules/users/application/queries/ListUsers";
+import { ListUsersUseCase } from "@/modules/users/application/use-cases/ListUsersUseCase";
 import { CreateUserUseCase } from "@/modules/users/application/use-cases/CreateUserUseCase";
 import { handleApiError } from "@/shared/utils/api";
 import { getAuthContext } from "@/shared/utils/auth";
 
 export async function GET(req: Request) {
   try {
-    const { orgId } = await getAuthContext(req);
+    const { orgId } = await getAuthContext();
     const url = new URL(req.url);
     const q = url.searchParams.get("q") ?? undefined;
     const limit = Number(url.searchParams.get("limit") ?? 50);
     const offset = Number(url.searchParams.get("offset") ?? 0);
 
-    const listQuery = new ListUsers(new PrismaUserRepository());
-    const users = await listQuery.exec({ orgId }, { q, limit, offset });
+    const users = await ListUsersUseCase.execute({ orgId }, { q, limit, offset });
     
     return NextResponse.json(users);
   } catch (error) {
@@ -805,11 +802,10 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const { orgId } = await getAuthContext(req);
+    const { orgId } = await getAuthContext();
     const body = await req.json();
 
-    const createUseCase = new CreateUserUseCase(new PrismaUserRepository());
-    const user = await createUseCase.execute({ orgId }, body);
+    const user = await CreateUserUseCase.execute({ orgId }, body);
     
     return NextResponse.json(user);
   } catch (error) {
@@ -821,7 +817,6 @@ export async function POST(req: Request) {
 ### 6.2 Update/Delete — `/mothership/src/app/api/users/[id]/route.ts` (PUT, DELETE)
 ```ts
 import { NextResponse } from "next/server";
-import { PrismaUserRepository } from "@/modules/users/infrastructure/repositories/PrismaUserRepository";
 import { UpdateUserUseCase } from "@/modules/users/application/use-cases/UpdateUserUseCase";
 import { DeleteUserUseCase } from "@/modules/users/application/use-cases/DeleteUserUseCase";
 import { handleApiError } from "@/shared/utils/api";
@@ -829,11 +824,10 @@ import { getAuthContext } from "@/shared/utils/auth";
 
 export async function PUT(req: Request, { params }: { params: { id: string } }) {
   try {
-    const { orgId } = await getAuthContext(req);
+    const { orgId } = await getAuthContext();
     const body = await req.json();
 
-    const updateUseCase = new UpdateUserUseCase(new PrismaUserRepository());
-    const user = await updateUseCase.execute({ orgId }, { ...body, id: params.id });
+    const user = await UpdateUserUseCase.execute({ orgId }, { ...body, id: params.id });
     
     return NextResponse.json(user);
   } catch (error) {
@@ -843,11 +837,9 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
 
 export async function DELETE(req: Request, { params }: { params: { id: string } }) {
   try {
-    const { orgId } = await getAuthContext(req);
+    const { orgId } = await getAuthContext();
 
-    // ✅ FIXED: Now uses Use Case instead of repository directly
-    const deleteUseCase = new DeleteUserUseCase(new PrismaUserRepository());
-    await deleteUseCase.execute({ orgId }, params.id);
+    await DeleteUserUseCase.execute({ orgId }, params.id);
     
     return NextResponse.json({ ok: true });
   } catch (error) {
@@ -1239,10 +1231,11 @@ export default function UsersPage() {
 
 1. Define `User` model in **Prisma** → migrate.
 2. Enable Supabase Realtime for `User`; add RLS policies.
-3. Implement `PrismaUserRepository` and wire **ListUsers**, **CreateUser**, **UpdateUser** use cases.
-4. Create Next.js API routes under `/src/app/api/users`.
+3. Implement `PrismaUserRepository` and wire all **Commands**, **Queries**, and **Use Cases** with static methods.
+4. Create Next.js API routes under `/src/app/api/users` using static method calls.
 5. Build React Query hooks `/src/modules/users/ui/hooks/useUsers.ts`.
 6. Drop in `UsersGrid.tsx` and mount at `/src/app/users/page.tsx`.
 7. Attach Supabase realtime to keep `["users", params]` cache in sync.
+8. (Optional) Create Server Actions for form handling using static method calls.
 
 ---

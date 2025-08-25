@@ -1,12 +1,11 @@
 import { CreateUser } from "../commands/CreateUser";
-import type { UserRepository } from "../../domain/repositories/UserRepository";
+import { PrismaUserRepository } from "../../infrastructure/repositories/PrismaUserRepository";
 import type { CreateUserInput } from "../../domain/entities/User";
 
 export class CreateUserUseCase {
-  constructor(private repo: UserRepository) {}
-  
-  async execute(ctx: { orgId: string }, input: CreateUserInput) {
-    const createCommand = new CreateUser(this.repo);
+  static async execute(ctx: { orgId: string }, input: CreateUserInput) {
+    const repo = new PrismaUserRepository();
+    const createCommand = new CreateUser(repo);
     const user = await createCommand.exec(ctx, input);
     
     // TODO: Future orchestration will include:

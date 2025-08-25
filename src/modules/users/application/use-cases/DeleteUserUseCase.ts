@@ -1,11 +1,10 @@
 import { DeleteUser } from "../commands/DeleteUser";
-import type { UserRepository } from "../../domain/repositories/UserRepository";
+import { PrismaUserRepository } from "../../infrastructure/repositories/PrismaUserRepository";
 
 export class DeleteUserUseCase {
-  constructor(private repo: UserRepository) {}
-  
-  async execute(ctx: { orgId: string }, userId: string): Promise<void> {
-    const deleteCommand = new DeleteUser(this.repo);
+  static async execute(ctx: { orgId: string }, userId: string): Promise<void> {
+    const repo = new PrismaUserRepository();
+    const deleteCommand = new DeleteUser(repo);
     await deleteCommand.exec(ctx, userId);
     
     // TODO: Future orchestration will include:

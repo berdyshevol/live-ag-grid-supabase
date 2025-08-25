@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { PrismaUserRepository } from "@/modules/users/infrastructure/repositories/PrismaUserRepository";
-import { ListUsers } from "@/modules/users/application/queries/ListUsers";
+import { ListUsersUseCase } from "@/modules/users/application/use-cases/ListUsersUseCase";
 import { CreateUserUseCase } from "@/modules/users/application/use-cases/CreateUserUseCase";
 import { handleApiError } from "@/shared/utils/api";
 import { getAuthContext } from "@/shared/utils/auth";
@@ -13,8 +12,7 @@ export async function GET(req: Request) {
     const limit = Number(url.searchParams.get("limit") ?? 50);
     const offset = Number(url.searchParams.get("offset") ?? 0);
 
-    const listQuery = new ListUsers(new PrismaUserRepository());
-    const users = await listQuery.exec({ orgId }, { q, limit, offset });
+    const users = await ListUsersUseCase.execute({ orgId }, { q, limit, offset });
     
     return NextResponse.json(users);
   } catch (error) {
@@ -27,8 +25,7 @@ export async function POST(req: Request) {
     const { orgId } = await getAuthContext();
     const body = await req.json();
 
-    const createUseCase = new CreateUserUseCase(new PrismaUserRepository());
-    const user = await createUseCase.execute({ orgId }, body);
+    const user = await CreateUserUseCase.execute({ orgId }, body);
     
     return NextResponse.json(user);
   } catch (error) {
