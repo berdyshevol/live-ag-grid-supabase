@@ -74,8 +74,46 @@ This is a Cursor/Clause-ready prompt aligned to your folder structure. It includ
 
 ## 1) Database & RLS
 
-### 1.1 Prisma model — `/mothership/prisma/schema.prisma`
+### 1.0 Database Design — [dbdiagram.io](https://dbdiagram.io) (Source of Truth)
+
+> **⚠️ IMPORTANT**: All database schema changes start here. This is the single source of truth for your database design.
+
+**Workflow:**
+1. **Design** → Update schema in dbdiagram.io (visual design)
+2. **Export** → Copy generated Prisma code from dbdiagram.io
+3. **Update** → Paste into `prisma/schema.prisma`
+4. **Migrate** → Run `npx prisma migrate dev`
+
+**dbdiagram.io Schema:**
+```sql
+// Copy this to dbdiagram.io for visual design
+Table users {
+  id varchar [pk, default: `uuid()`]
+  orgId varchar [not null]
+  email varchar [unique, not null]
+  fullName varchar [not null]
+  role user_role [not null, default: 'member']
+  isActive boolean [default: true]
+  updatedAt timestamp [default: `now()`]
+  createdAt timestamp [default: `now()`]
+  
+  indexes {
+    orgId
+  }
+}
+
+Enum user_role {
+  admin
+  manager
+  member
+}
+```
+
+> **Benefits**: Visual relationships, team collaboration, consistent naming, stakeholder communication
+
+### 1.1 Generated Prisma Schema — `/mothership/prisma/schema.prisma`
 ```prisma
+// Generated from dbdiagram.io - Update source diagram, not this file directly
 model User {
   id         String   @id @default(uuid())
   orgId      String
