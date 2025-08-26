@@ -23,52 +23,62 @@ This is a Cursor/Clause-ready prompt aligned to your folder structure. It includ
 │   │   └── 03_functions.sql
 │   └── seed.sql
 ├── src/
-│   ├── modules/
-│   │   ├── users/
-│   │   │   ├── domain/
-│   │   │   │   ├── entities/
-│   │   │   │   │   └── User.ts
-│   │   │   │   ├── repositories/
-│   │   │   │   │   └── UserRepository.ts
-│   │   │   │   └── services/
-│   │   │   │       └── UserPolicy.ts
-│   │   │   ├── application/
-│   │   │   │   ├── commands/
-│   │   │   │   │   ├── CreateUser.ts
-│   │   │   │   │   └── UpdateUser.ts
-│   │   │   │   ├── queries/
-│   │   │   │   │   └── ListUsers.ts
-│   │   │   │   └── use-cases/
-│   │   │   │       ├── CreateUserUseCase.ts
-│   │   │   │       └── UpdateUserUseCase.ts
-│   │   │   ├── infrastructure/
-│   │   │   │   └── repositories/
-│   │   │   │       └── PrismaUserRepository.ts
-│   │   │   └── ui/
-│   │   │       ├── components/
-│   │   │       │   └── UsersGrid.tsx
-│   │   │       └── hooks/
-│   │   │           ├── useUsers.ts
-│   │   │           └── useUsersRealtime.ts   ← uses attachUsersRealtime
-│   ├── shared/
+│   ├── shared/                        ← 🆕 Multi-tenant base classes
+│   │   ├── domain/
+│   │   │   ├── BaseEntity.ts          ← 🆕 Base interface with orgId
+│   │   │   └── BaseRepository.ts      ← 🆕 Abstract repository with orgId scoping
+│   │   ├── examples/
+│   │   │   └── ProjectExample.ts      ← 🆕 Template for new modules
 │   │   ├── database/
 │   │   │   ├── prisma.ts
 │   │   │   └── supabase.ts
 │   │   ├── realtime/
 │   │   │   └── usersRealtime.ts       ← defines attachUsersRealtime
 │   │   └── utils/
-|   |   |   └── api.ts
-|   |   |   └── auth.ts   
+│   │       ├── api.ts
+│   │       └── auth.ts   
+│   ├── modules/
+│   │   ├── users/                     ← 🔄 Updated to use BaseRepository
+│   │   │   ├── domain/
+│   │   │   │   ├── entities/
+│   │   │   │   │   └── User.ts        ← extends BaseEntity
+│   │   │   │   ├── repositories/
+│   │   │   │   │   └── UserRepository.ts ← extends BaseRepository
+│   │   │   │   └── services/
+│   │   │   │       └── UserPolicy.ts
+│   │   │   ├── application/
+│   │   │   │   ├── commands/
+│   │   │   │   │   ├── CreateUser.ts  ← uses OperationContext
+│   │   │   │   │   ├── UpdateUser.ts  ← uses OperationContext
+│   │   │   │   │   └── DeleteUser.ts  ← uses OperationContext
+│   │   │   │   ├── queries/
+│   │   │   │   │   └── ListUsers.ts   ← uses OperationContext
+│   │   │   │   └── use-cases/
+│   │   │   │       ├── CreateUserUseCase.ts  ← uses OperationContext
+│   │   │   │       ├── UpdateUserUseCase.ts  ← uses OperationContext
+│   │   │   │       ├── DeleteUserUseCase.ts  ← uses OperationContext
+│   │   │   │       └── ListUsersUseCase.ts   ← 🆕 uses OperationContext
+│   │   │   ├── infrastructure/
+│   │   │   │   └── repositories/
+│   │   │   │       └── PrismaUserRepository.ts ← extends BaseRepository
+│   │   │   └── ui/
+│   │   │       ├── components/
+│   │   │       │   └── UsersGrid.tsx
+│   │   │       └── hooks/
+│   │   │           ├── useUsers.ts
+│   │   │           └── useUsersRealtime.ts   ← uses attachUsersRealtime
 │   ├── app/
 │   │   ├── api/
 │   │   │   └── users/
-│   │   │       ├── route.ts           ← GET, POST
-│   │   │       └── [id]/route.ts      ← PUT, DELETE
+│   │   │       ├── route.ts           ← GET, POST (uses OperationContext)
+│   │   │       └── [id]/route.ts      ← PUT, DELETE (uses OperationContext)
 │   │   └── users/page.tsx             ← mounts UsersGrid
 │   └── providers/
 │       └── QueryProvider.tsx
 └── docs/
 ```
+
+> **🎯 Multi-Tenant Architecture**: All domain entities extend `BaseEntity` (includes `orgId`), all repositories extend `BaseRepository` (automatic orgId scoping), and all operations use `OperationContext` for consistent security.
 
 ---
 
@@ -163,39 +173,162 @@ using ( (current_setting('request.jwt.claims', true)::jsonb->>'org_id')::uuid = 
 
 ---
 
+## 1.3) Multi-Tenant Base Architecture
+
+### 1.3.1 BaseEntity — `/mothership/src/shared/domain/BaseEntity.ts`
+```ts
+/**
+ * Base interface for all domain entities that require organization scoping.
+ * Every business entity in a multi-tenant SaaS should extend this.
+ */
+export interface BaseEntity {
+  id: string;
+  orgId: string;
+  createdAt: string; // ISO datetime
+  updatedAt: string; // ISO datetime
+}
+
+export type BaseCreateInput<T> = Omit<T, "id" | "createdAt" | "updatedAt" | "orgId">;
+export type BaseUpdateInput<T> = Partial<T> & { id: string };
+
+/**
+ * Context object passed to all repository operations
+ */
+export interface OperationContext {
+  orgId: string;
+  userId?: string; // For audit trails
+}
+
+export interface ListParams {
+  q?: string;        // Search query
+  limit?: number;    // Page size (default: 50)
+  offset?: number;   // Skip records (default: 0)
+  sortBy?: string;   // Sort field
+  sortOrder?: 'asc' | 'desc';
+}
+```
+
+### 1.3.2 BaseRepository — `/mothership/src/shared/domain/BaseRepository.ts`
+```ts
+/**
+ * Abstract base repository that enforces organization-level data isolation.
+ * All domain repositories should extend this to ensure consistent multi-tenant behavior.
+ * 
+ * Benefits:
+ * - Automatic orgId scoping in all queries
+ * - Consistent error handling
+ * - Standardized CRUD operations
+ * - Security by default (prevents cross-org data access)
+ */
+export abstract class BaseRepository<T extends BaseEntity> {
+  
+  /**
+   * Ensures all WHERE clauses include orgId for tenant isolation.
+   * This is the core security mechanism for multi-tenant data access.
+   */
+  protected ensureOrgScope(where: any, orgId: string): any {
+    return {
+      ...where,
+      orgId, // 🔒 Always filter by organization
+    };
+  }
+
+  /**
+   * Validates that the operation context contains required orgId.
+   */
+  protected validateContext(ctx: OperationContext): void {
+    if (!ctx.orgId) {
+      throw new Error("Operation context must include orgId for multi-tenant security");
+    }
+  }
+
+  // Abstract methods that must be implemented by concrete repositories
+  abstract list(ctx: OperationContext, params: ListParams): Promise<T[]>;
+  abstract create(ctx: OperationContext, input: BaseCreateInput<T>): Promise<T>;
+  abstract update(ctx: OperationContext, input: BaseUpdateInput<T>): Promise<T>;
+  abstract delete(ctx: OperationContext, id: string): Promise<void>;
+  abstract findById(ctx: OperationContext, id: string): Promise<T | null>;
+}
+```
+
+> **🔒 Security by Default**: Every repository operation automatically includes `orgId` filtering, making cross-org data access impossible.
+
+### 1.3.3 Scaling to 50+ Modules
+
+**Consistent Pattern Across All Modules:**
+1. **Domain Entity** → extends `BaseEntity`
+2. **Repository Interface** → extends `BaseRepository<T>`
+3. **Repository Implementation** → extends `BaseRepository<T>`, uses `ensureOrgScope()`
+4. **Commands/Queries** → use `OperationContext`
+5. **Use Cases** → use `OperationContext`
+6. **API Routes** → create `OperationContext` from auth
+
+**Example for New Module:**
+```ts
+// 1. Entity
+export interface Project extends BaseEntity {
+  name: string;
+  status: "active" | "completed";
+}
+
+// 2. Repository
+export class PrismaProjectRepository extends BaseRepository<Project> {
+  async list(ctx: OperationContext, params: ListParams): Promise<Project[]> {
+    this.validateContext(ctx);
+    const where = this.ensureOrgScope({ /* filters */ }, ctx.orgId);
+    return prisma.project.findMany({ where, /* ... */ });
+  }
+}
+
+// 3. Use Case
+export class CreateProjectUseCase {
+  static async execute(ctx: OperationContext, input: CreateProjectInput) {
+    const repo = new PrismaProjectRepository();
+    return repo.create(ctx, input); // orgId automatically added
+  }
+}
+```
+
+---
+
 ## 2) Domain Layer
 
 ### 2.1. `/mothership/src/modules/users/domain/entities/User.ts`
 ```ts
+import type { BaseEntity, BaseCreateInput, BaseUpdateInput } from "@/shared/domain/BaseEntity";
+
 export type Role = "admin" | "manager" | "member";
 
-export interface User {
-  id: string;
-  orgId: string;
+export interface User extends BaseEntity {
   email: string;
   fullName: string;
   role: Role;
   isActive: boolean;
-  updatedAt: string; // ISO
-  createdAt: string; // ISO
 }
 
-// Input types for better type safety
-export type CreateUserInput = Omit<User, "id" | "createdAt" | "updatedAt" | "orgId">;
-export type UpdateUserInput = Partial<User> & { id: string };
+// Input types using base types for consistency
+export type CreateUserInput = BaseCreateInput<User>;
+export type UpdateUserInput = BaseUpdateInput<User>;
 ```
+
+> **🎯 Multi-Tenant Entity**: User extends `BaseEntity` to automatically inherit `id`, `orgId`, `createdAt`, and `updatedAt` fields.
 
 ### 2.2 Repository Interface — `/mothership/src/modules/users/domain/repositories/UserRepository.ts`
 ```ts
+import type { BaseRepository } from "@/shared/domain/BaseRepository";
+import type { OperationContext, ListParams } from "@/shared/domain/BaseEntity";
 import type { User, CreateUserInput, UpdateUserInput } from "../entities/User";
 
-export interface UserRepository {
-  list(params: { orgId: string; q?: string; limit?: number; offset?: number }): Promise<User[]>;
-  create(input: CreateUserInput & { orgId: string }): Promise<User>;
-  update(input: UpdateUserInput & { orgId: string }): Promise<User>;
-  delete(id: string, orgId: string): Promise<void>;
+export interface UserRepository extends BaseRepository<User> {
+  // Inherit base CRUD operations from BaseRepository
+  
+  // Domain-specific methods can be added here
+  findByEmail(ctx: OperationContext, email: string): Promise<User | null>;
+  findActiveUsers(ctx: OperationContext, params: ListParams): Promise<User[]>;
 }
 ```
+
+> **🎯 Multi-Tenant Repository**: Extends `BaseRepository<User>` to inherit standard CRUD operations with automatic `orgId` scoping.
 
 ###  2.3 Policy (basic invariants) — `/mothership/src/modules/users/domain/services/UserPolicy.ts`
 ```ts
@@ -220,19 +353,21 @@ export function ensureUserValid(u: Partial<User>) {
 
 ###  3.1 Queries — `/mothership/src/modules/users/application/queries/ListUsers.ts`
 ```ts
+import type { OperationContext, ListParams } from "@/shared/domain/BaseEntity";
 import type { UserRepository } from "../../domain/repositories/UserRepository";
 
 export class ListUsers {
   constructor(private repo: UserRepository) {}
   
-  async exec(ctx: { orgId: string }, params: { q?: string; limit?: number; offset?: number }) {
-    return this.repo.list({ orgId: ctx.orgId, ...params });
+  async exec(ctx: OperationContext, params: ListParams) {
+    return this.repo.list(ctx, params);
   }
 }
 ```
 
 ### 3.2 Commands — `/mothership/src/modules/users/application/commands/CreateUser.ts`
 ```ts
+import type { OperationContext } from "@/shared/domain/BaseEntity";
 import type { CreateUserInput } from "../../domain/entities/User";
 import { ensureUserValid } from "../../domain/services/UserPolicy";
 import type { UserRepository } from "../../domain/repositories/UserRepository";
@@ -240,15 +375,16 @@ import type { UserRepository } from "../../domain/repositories/UserRepository";
 export class CreateUser {
   constructor(private repo: UserRepository) {}
   
-  async exec(ctx: { orgId: string }, input: CreateUserInput) {
+  async exec(ctx: OperationContext, input: CreateUserInput) {
     ensureUserValid(input);
-    return this.repo.create({ ...input, orgId: ctx.orgId });
+    return this.repo.create(ctx, input);
   }
 }
 ```
 
 ### 3.3 Commands —  `/mothership/src/modules/users/application/commands/UpdateUser.ts`
 ```ts
+import type { OperationContext } from "@/shared/domain/BaseEntity";
 import type { UpdateUserInput } from "../../domain/entities/User";
 import { ensureUserValid } from "../../domain/services/UserPolicy";
 import type { UserRepository } from "../../domain/repositories/UserRepository";
@@ -256,37 +392,39 @@ import type { UserRepository } from "../../domain/repositories/UserRepository";
 export class UpdateUser {
   constructor(private repo: UserRepository) {}
   
-  async exec(ctx: { orgId: string }, input: UpdateUserInput) {
+  async exec(ctx: OperationContext, input: UpdateUserInput) {
     ensureUserValid(input);
-    return this.repo.update({ ...input, orgId: ctx.orgId });
+    return this.repo.update(ctx, input);
   }
 }
 ```
 
 ### 3.4 Commands —  `/mothership/src/modules/users/application/commands/DeleteUser.ts`
 ```ts
+import type { OperationContext } from "@/shared/domain/BaseEntity";
 import type { UserRepository } from "../../domain/repositories/UserRepository";
 
 export class DeleteUser {
   constructor(private repo: UserRepository) {}
   
-  async exec(ctx: { orgId: string }, userId: string): Promise<void> {
+  async exec(ctx: OperationContext, userId: string): Promise<void> {
     // Domain validation could go here in the future
     // e.g., ensureUserCanBeDeleted(userId)
     
-    await this.repo.delete(userId, ctx.orgId);
+    await this.repo.delete(ctx, userId);
   }
 }
 ```
 
 ### 3.5 Use Cases — `/mothership/src/modules/users/application/use-cases/CreateUserUseCase.ts`
 ```ts
+import type { OperationContext } from "@/shared/domain/BaseEntity";
 import { CreateUser } from "../commands/CreateUser";
 import { PrismaUserRepository } from "../../infrastructure/repositories/PrismaUserRepository";
 import type { CreateUserInput } from "../../domain/entities/User";
 
 export class CreateUserUseCase {
-  static async execute(ctx: { orgId: string }, input: CreateUserInput) {
+  static async execute(ctx: OperationContext, input: CreateUserInput) {
     const repo = new PrismaUserRepository();
     
     // Execute the core domain operation
@@ -296,7 +434,7 @@ export class CreateUserUseCase {
     // TODO: Future orchestration will include:
     // - Domain events: await this.eventBus.publish(new UserCreatedEvent(user))
     // - Welcome emails: await this.emailService.sendWelcomeEmail(user)
-    // - Audit logging: await this.auditService.log('USER_CREATED', { userId: user.id })
+    // - Audit logging: await this.auditService.log('USER_CREATED', { userId: user.id, userId: ctx.userId })
     // - Team notifications: await this.notificationService.notifyTeam(user)
     // - Analytics tracking: await this.analytics.track('user_created', user)
     // - Integration webhooks: await this.webhookService.trigger('user.created', user)
@@ -308,12 +446,13 @@ export class CreateUserUseCase {
 
 ### 3.6 Use Cases — `/mothership/src/modules/users/application/use-cases/UpdateUserUseCase.ts`
 ```ts
+import type { OperationContext } from "@/shared/domain/BaseEntity";
 import { UpdateUser } from "../commands/UpdateUser";
 import { PrismaUserRepository } from "../../infrastructure/repositories/PrismaUserRepository";
 import type { UpdateUserInput } from "../../domain/entities/User";
 
 export class UpdateUserUseCase {
-  static async execute(ctx: { orgId: string }, input: UpdateUserInput) {
+  static async execute(ctx: OperationContext, input: UpdateUserInput) {
     const repo = new PrismaUserRepository();
     
     // Execute the core domain operation
@@ -334,11 +473,12 @@ export class UpdateUserUseCase {
 
 ### 3.7 Use Cases — `/mothership/src/modules/users/application/use-cases/DeleteUserUseCase.ts`
 ```ts
+import type { OperationContext } from "@/shared/domain/BaseEntity";
 import { DeleteUser } from "../commands/DeleteUser";
 import { PrismaUserRepository } from "../../infrastructure/repositories/PrismaUserRepository";
 
 export class DeleteUserUseCase {
-  static async execute(ctx: { orgId: string }, userId: string): Promise<void> {
+  static async execute(ctx: OperationContext, userId: string): Promise<void> {
     const repo = new PrismaUserRepository();
     
     // Execute the core domain operation
@@ -353,6 +493,30 @@ export class DeleteUserUseCase {
     // - Audit logging: await this.auditService.log('USER_DELETED', { userId, deletedBy: ctx.userId })
     // - Team notifications: await this.notificationService.notifyTeamMemberLeft(userId)
     // - License management: await this.licenseService.releaseLicense(userId)
+  }
+}
+```
+
+### 3.8 Use Cases — `/mothership/src/modules/users/application/use-cases/ListUsersUseCase.ts`
+```ts
+import type { OperationContext, ListParams } from "@/shared/domain/BaseEntity";
+import { ListUsers } from "../queries/ListUsers";
+import { PrismaUserRepository } from "../../infrastructure/repositories/PrismaUserRepository";
+
+export class ListUsersUseCase {
+  static async execute(ctx: OperationContext, params: ListParams) {
+    const repo = new PrismaUserRepository();
+    
+    // Execute the core domain operation
+    const listQuery = new ListUsers(repo);
+    const users = await listQuery.exec(ctx, params);
+    
+    // TODO: Future orchestration could include:
+    // - Analytics tracking: await this.analytics.track('users_listed', { orgId: ctx.orgId, count: users.length })
+    // - Access logging: await this.auditService.log('USERS_ACCESSED', { userId: ctx.userId })
+    // - Usage metrics: await this.metricsService.recordQuery('users', params)
+    
+    return users;
   }
 }
 ```
@@ -738,6 +902,8 @@ export function handleApiError(error: unknown) {
 ### 5.3 Repository Implementation — `/mothership/src/modules/users/infrastructure/repositories/PrismaUserRepository.ts`
 ```ts
 import { prisma } from "@/shared/database/prisma";
+import { BaseRepository } from "@/shared/domain/BaseRepository";
+import type { OperationContext, ListParams } from "@/shared/domain/BaseEntity";
 import type { UserRepository } from "../../domain/repositories/UserRepository";
 import type { User, CreateUserInput, UpdateUserInput } from "../../domain/entities/User";
 
@@ -754,58 +920,108 @@ function mapPrismaToUser(prismaUser: any): User {
   };
 }
 
-export class PrismaUserRepository implements UserRepository {
-  async list({ orgId, q, limit = 50, offset = 0 }): Promise<User[]> {
-    const where: any = { 
-      orgId,  // 🔒 SECURITY: Always filter by orgId
-      ...(q ? { 
-        OR: [
-          { fullName: { contains: q, mode: "insensitive" } },
-          { email: { contains: q, mode: "insensitive" } }
-        ]
-      } : {}) 
-    };
+export class PrismaUserRepository extends BaseRepository<User> implements UserRepository {
+  
+  // Override base method to implement user-specific search logic
+  protected createSearchConditions(q: string): any {
+    return q ? {
+      OR: [
+        { fullName: { contains: q, mode: "insensitive" } },
+        { email: { contains: q, mode: "insensitive" } }
+      ]
+    } : {};
+  }
+
+  // Implement required base repository methods
+  async list(ctx: OperationContext, params: ListParams): Promise<User[]> {
+    this.validateContext(ctx);
+    const normalizedParams = this.normalizeListParams(params);
+    
+    const where = this.ensureOrgScope(
+      this.createSearchConditions(normalizedParams.q),
+      ctx.orgId
+    );
     
     const rows = await prisma.user.findMany({
-      where, 
-      take: limit, 
-      skip: offset, 
-      orderBy: { createdAt: "desc" },
+      where,
+      take: normalizedParams.limit,
+      skip: normalizedParams.offset,
+      orderBy: { [normalizedParams.sortBy]: normalizedParams.sortOrder },
     });
     
     return rows.map(mapPrismaToUser);
   }
 
-  async create(input: CreateUserInput & { orgId: string }): Promise<User> {
+  async create(ctx: OperationContext, input: CreateUserInput): Promise<User> {
+    this.validateContext(ctx);
+    
     const row = await prisma.user.create({ 
-      data: input
+      data: { ...input, orgId: ctx.orgId }
     });
+    
     return mapPrismaToUser(row);
   }
 
-  async update(input: UpdateUserInput & { orgId: string }): Promise<User> {
-    const { id, orgId, ...updateData } = input;
+  async update(ctx: OperationContext, input: UpdateUserInput): Promise<User> {
+    this.validateContext(ctx);
+    const { id, ...updateData } = input;
     
-    // 🔒 SECURITY FIX: Include orgId in where clause to prevent cross-org updates
+    // 🔒 SECURITY: Base repository ensures orgId is included
     const row = await prisma.user.update({
-      where: { 
-        id,
-        orgId  // Critical: Prevents updating users from other orgs
-      },
+      where: this.ensureOrgScope({ id }, ctx.orgId),
       data: updateData,
     });
     
     return mapPrismaToUser(row);
   }
 
-  async delete(id: string, orgId: string): Promise<void> {
-    // 🔒 SECURITY FIX: Include orgId in where clause to prevent cross-org deletes
+  async delete(ctx: OperationContext, id: string): Promise<void> {
+    this.validateContext(ctx);
+    
+    // 🔒 SECURITY: Base repository ensures orgId is included
     await prisma.user.delete({ 
-      where: { 
-        id,
-        orgId  // Critical: Prevents deleting users from other orgs
-      } 
+      where: this.ensureOrgScope({ id }, ctx.orgId)
     });
+  }
+
+  async findById(ctx: OperationContext, id: string): Promise<User | null> {
+    this.validateContext(ctx);
+    
+    const row = await prisma.user.findFirst({
+      where: this.ensureOrgScope({ id }, ctx.orgId)
+    });
+    
+    return row ? mapPrismaToUser(row) : null;
+  }
+
+  // Domain-specific methods
+  async findByEmail(ctx: OperationContext, email: string): Promise<User | null> {
+    this.validateContext(ctx);
+    
+    const row = await prisma.user.findFirst({
+      where: this.ensureOrgScope({ email }, ctx.orgId)
+    });
+    
+    return row ? mapPrismaToUser(row) : null;
+  }
+
+  async findActiveUsers(ctx: OperationContext, params: ListParams): Promise<User[]> {
+    this.validateContext(ctx);
+    const normalizedParams = this.normalizeListParams(params);
+    
+    const where = this.ensureOrgScope({
+      isActive: true,
+      ...this.createSearchConditions(normalizedParams.q)
+    }, ctx.orgId);
+    
+    const rows = await prisma.user.findMany({
+      where,
+      take: normalizedParams.limit,
+      skip: normalizedParams.offset,
+      orderBy: { [normalizedParams.sortBy]: normalizedParams.sortOrder },
+    });
+    
+    return rows.map(mapPrismaToUser);
   }
 }
 ```
