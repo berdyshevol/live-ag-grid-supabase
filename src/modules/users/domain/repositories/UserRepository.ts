@@ -1,8 +1,11 @@
+import type { BaseRepository } from "@/shared/domain/BaseRepository";
+import type { OperationContext, ListParams } from "@/shared/domain/BaseEntity";
 import type { User, CreateUserInput, UpdateUserInput } from "../entities/User";
 
-export interface UserRepository {
-  list(params: { orgId: string; q?: string; limit?: number; offset?: number }): Promise<User[]>;
-  create(input: CreateUserInput & { orgId: string }): Promise<User>;
-  update(input: UpdateUserInput & { orgId: string }): Promise<User>;
-  delete(id: string, orgId: string): Promise<void>;
+export interface UserRepository extends BaseRepository<User> {
+  // Inherit base CRUD operations from BaseRepository
+  
+  // Domain-specific methods can be added here
+  findByEmail(ctx: OperationContext, email: string): Promise<User | null>;
+  findActiveUsers(ctx: OperationContext, params: ListParams): Promise<User[]>;
 }

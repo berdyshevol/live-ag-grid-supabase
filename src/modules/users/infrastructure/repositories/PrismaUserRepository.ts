@@ -1,4 +1,6 @@
 import { prisma } from "@/shared/database/prisma";
+import { BaseRepository } from "@/shared/domain/BaseRepository";
+import type { OperationContext, ListParams } from "@/shared/domain/BaseEntity";
 import type { UserRepository } from "../../domain/repositories/UserRepository";
 import type { User, CreateUserInput, UpdateUserInput } from "../../domain/entities/User";
 
@@ -15,57 +17,107 @@ function mapPrismaToUser(prismaUser: any): User {
   };
 }
 
-export class PrismaUserRepository implements UserRepository {
-  async list({ orgId, q, limit = 50, offset = 0 }: { orgId: string; q?: string; limit?: number; offset?: number }): Promise<User[]> {
-    const where: any = { 
-      orgId,  // 🔒 SECURITY: Always filter by orgId
-      ...(q ? { 
-        OR: [
-          { fullName: { contains: q, mode: "insensitive" } },
-          { email: { contains: q, mode: "insensitive" } }
-        ]
-      } : {}) 
-    };
+export class PrismaUserRepository extends BaseRepository<User> implements UserRepository {
+  
+  // Override base method to implement user-specific search logic
+  protected createSearchConditions(q: string): any {
+    return q ? {
+      OR: [
+        { fullName: { contains: q, mode: "insensitive" } },
+        { email: { contains: q, mode: "insensitive" } }
+      ]
+    } : {};
+  }
+
+  // Implement required base repository methods
+  async list(ctx: OperationContext, params: ListParams): Promise<User[]> {
+    this.validateContext(ctx);
+    const normalizedParams = this.normalizeListParams(params);
+    
+    const where = this.ensureOrgScope(
+      this.createSearchConditions(normalizedParams.q),
+      ctx.orgId
+    );
     
     const rows = await prisma.user.findMany({
-      where, 
-      take: limit, 
-      skip: offset, 
-      orderBy: { createdAt: "desc" },
+      where,
+      take: normalizedParams.limit,
+      skip: normalizedParams.offset,
+      orderBy: { [normalizedParams.sortBy]: normalizedParams.sortOrder },
     });
     
     return rows.map(mapPrismaToUser);
   }
 
-  async create(input: CreateUserInput & { orgId: string }): Promise<User> {
+  async create(ctx: OperationContext, input: CreateUserInput): Promise<User> {
+    this.validateContext(ctx);
+    
     const row = await prisma.user.create({ 
-      data: input
+      data: { ...input, orgId: ctx.orgId }
     });
+    
     return mapPrismaToUser(row);
   }
 
-  async update(input: UpdateUserInput & { orgId: string }): Promise<User> {
-    const { id, orgId, ...updateData } = input;
+  async update(ctx: OperationContext, input: UpdateUserInput): Promise<User> {
+    this.validateContext(ctx);
+    const { id, ...updateData } = input;
     
-    // 🔒 SECURITY FIX: Include orgId in where clause to prevent cross-org updates
+    // 🔒 SECURITY: Base repository ensures orgId is included
     const row = await prisma.user.update({
-      where: { 
-        id,
-        orgId  // Critical: Prevents updating users from other orgs
-      },
+      where: this.ensureOrgScope({ id }, ctx.orgId),
       data: updateData,
     });
     
     return mapPrismaToUser(row);
   }
 
-  async delete(id: string, orgId: string): Promise<void> {
-    // 🔒 SECURITY FIX: Include orgId in where clause to prevent cross-org deletes
+  async delete(ctx: OperationContext, id: string): Promise<void> {
+    this.validateContext(ctx);
+    
+    // 🔒 SECURITY: Base repository ensures orgId is included
     await prisma.user.delete({ 
-      where: { 
-        id,
-        orgId  // Critical: Prevents deleting users from other orgs
-      } 
+      where: this.ensureOrgScope({ id }, ctx.orgId)
     });
+  }
+
+  async findById(ctx: OperationContext, id: string): Promise<User | null> {
+    this.validateContext(ctx);
+    
+    const row = await prisma.user.findFirst({
+      where: this.ensureOrgScope({ id }, ctx.orgId)
+    });
+    
+    return row ? mapPrismaToUser(row) : null;
+  }
+
+  // Domain-specific methods
+  async findByEmail(ctx: OperationContext, email: string): Promise<User | null> {
+    this.validateContext(ctx);
+    
+    const row = await prisma.user.findFirst({
+      where: this.ensureOrgScope({ email }, ctx.orgId)
+    });
+    
+    return row ? mapPrismaToUser(row) : null;
+  }
+
+  async findActiveUsers(ctx: OperationContext, params: ListParams): Promise<User[]> {
+    this.validateContext(ctx);
+    const normalizedParams = this.normalizeListParams(params);
+    
+    const where = this.ensureOrgScope({
+      isActive: true,
+      ...this.createSearchConditions(normalizedParams.q)
+    }, ctx.orgId);
+    
+    const rows = await prisma.user.findMany({
+      where,
+      take: normalizedParams.limit,
+      skip: normalizedParams.offset,
+      orderBy: { [normalizedParams.sortBy]: normalizedParams.sortOrder },
+    });
+    
+    return rows.map(mapPrismaToUser);
   }
 }

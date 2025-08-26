@@ -1,9 +1,10 @@
+import type { OperationContext } from "@/shared/domain/BaseEntity";
 import { UpdateUser } from "../commands/UpdateUser";
 import { PrismaUserRepository } from "../../infrastructure/repositories/PrismaUserRepository";
 import type { UpdateUserInput } from "../../domain/entities/User";
 
 export class UpdateUserUseCase {
-  static async execute(ctx: { orgId: string }, input: UpdateUserInput) {
+  static async execute(ctx: OperationContext, input: UpdateUserInput) {
     const repo = new PrismaUserRepository();
     const updateCommand = new UpdateUser(repo);
     const user = await updateCommand.exec(ctx, input);

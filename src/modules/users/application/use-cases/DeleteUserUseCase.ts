@@ -1,8 +1,9 @@
+import type { OperationContext } from "@/shared/domain/BaseEntity";
 import { DeleteUser } from "../commands/DeleteUser";
 import { PrismaUserRepository } from "../../infrastructure/repositories/PrismaUserRepository";
 
 export class DeleteUserUseCase {
-  static async execute(ctx: { orgId: string }, userId: string): Promise<void> {
+  static async execute(ctx: OperationContext, userId: string): Promise<void> {
     const repo = new PrismaUserRepository();
     const deleteCommand = new DeleteUser(repo);
     await deleteCommand.exec(ctx, userId);

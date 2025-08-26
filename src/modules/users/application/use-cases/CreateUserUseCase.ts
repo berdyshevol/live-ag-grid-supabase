@@ -1,9 +1,10 @@
+import type { OperationContext } from "@/shared/domain/BaseEntity";
 import { CreateUser } from "../commands/CreateUser";
 import { PrismaUserRepository } from "../../infrastructure/repositories/PrismaUserRepository";
 import type { CreateUserInput } from "../../domain/entities/User";
 
 export class CreateUserUseCase {
-  static async execute(ctx: { orgId: string }, input: CreateUserInput) {
+  static async execute(ctx: OperationContext, input: CreateUserInput) {
     const repo = new PrismaUserRepository();
     const createCommand = new CreateUser(repo);
     const user = await createCommand.exec(ctx, input);

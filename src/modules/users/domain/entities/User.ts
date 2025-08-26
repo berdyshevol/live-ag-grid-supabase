@@ -1,16 +1,14 @@
+import type { BaseEntity, BaseCreateInput, BaseUpdateInput } from "@/shared/domain/BaseEntity";
+
 export type Role = "admin" | "manager" | "member";
 
-export interface User {
-  id: string;
-  orgId: string;
+export interface User extends BaseEntity {
   email: string;
   fullName: string;
   role: Role;
   isActive: boolean;
-  updatedAt: string; // ISO
-  createdAt: string; // ISO
 }
 
-// Input types for better type safety
-export type CreateUserInput = Omit<User, "id" | "createdAt" | "updatedAt" | "orgId">;
-export type UpdateUserInput = Partial<User> & { id: string };
+// Input types using base types for consistency
+export type CreateUserInput = BaseCreateInput<User>;
+export type UpdateUserInput = BaseUpdateInput<User>;

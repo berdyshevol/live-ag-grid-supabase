@@ -1,9 +1,10 @@
+import type { OperationContext, ListParams } from "@/shared/domain/BaseEntity";
 import type { UserRepository } from "../../domain/repositories/UserRepository";
 
 export class ListUsers {
   constructor(private repo: UserRepository) {}
   
-  async exec(ctx: { orgId: string }, params: { q?: string; limit?: number; offset?: number }) {
-    return this.repo.list({ orgId: ctx.orgId, ...params });
+  async exec(ctx: OperationContext, params: ListParams) {
+    return this.repo.list(ctx, params);
   }
 }
